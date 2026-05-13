@@ -5,8 +5,10 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./router";
 import { createContext } from "./context";
 import { env } from "./lib/env";
+import { logRuntimeConfig } from "./lib/runtime-config";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
+logRuntimeConfig("NexusMemory");
 
 app.use(bodyLimit({ maxSize: 50 * 1024 * 1024 }));
 app.use("/api/trpc/*", async (c) => {

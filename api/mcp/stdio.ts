@@ -8,7 +8,7 @@
  *   - 任何支持 stdio transport 的 MCP 客户端
  *
  * 启动方式：
- *   node dist/mcp-stdio.js
+ *   node dist/stdio.js
  *
  * 或 tsx 直接运行：
  *   npx tsx api/mcp/stdio.ts

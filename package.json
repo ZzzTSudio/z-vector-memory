@@ -5,18 +5,22 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && esbuild api/boot.ts --platform=node --bundle --format=esm --outdir=dist --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\" && esbuild api/mcp/stdio.ts --platform=node --bundle --format=esm --outdir=dist --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\"",
+    "dev:lan": "vite --host 0.0.0.0",
+    "build": "vite build && esbuild api/boot.ts --platform=node --bundle --format=esm --outdir=dist --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\" && esbuild api/mcp/stdio.ts --platform=node --bundle --format=esm --outdir=dist --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\" && esbuild api/mcp/sse.ts --platform=node --bundle --format=esm --outdir=dist --banner:js=\"import { createRequire } from 'module';const require = createRequire(import.meta.url);\"",
     "lint": "eslint .",
     "preview": "vite preview",
     "start": "NODE_ENV=production node dist/boot.js",
-    "start:mcp:sse": "NODE_ENV=production MCP_SSE=1 node dist/boot.js",
-    "start:mcp:stdio": "node dist/mcp-stdio.js",
+    "start:mcp:sse": "node dist/sse.js",
+    "start:mcp:stdio": "node dist/stdio.js",
     "check": "tsc -b",
     "format": "prettier --write .",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "verify:fullchain": "tsx scripts/verify-fullchain.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.14.3",

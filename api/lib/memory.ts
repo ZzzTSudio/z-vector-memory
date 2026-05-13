@@ -352,10 +352,14 @@ export async function layeredSearch(
   });
 
   // 7. (可选) Rerank 精排
-  let rerankedIds = new Map<number, number>();
+  const rerankedIds = new Map<number, number>();
   if (useRerank && uniqueCandidates.length > 0) {
+    const rerankPool = [...uniqueCandidates]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, Math.max(1, Math.min(cfg.rerank.topK, uniqueCandidates.length)));
+
     // 构建 rerank 候选（使用 Qdrant payload 中的 core_summary）
-    const rerankCandidates = uniqueCandidates.map((c) => ({
+    const rerankCandidates = rerankPool.map((c) => ({
       id: c.payload?.memory_mysql_id as number,
       text: (c.payload?.core_summary as string) || "",
       score: c.score,
@@ -371,11 +375,19 @@ export async function layeredSearch(
     }
   }
 
+  const rankedCandidates = [...uniqueCandidates].sort((a, b) => {
+    const aId = a.payload?.memory_mysql_id as number;
+    const bId = b.payload?.memory_mysql_id as number;
+    const aRank = rerankedIds.get(aId) ?? a.score;
+    const bRank = rerankedIds.get(bId) ?? b.score;
+    return bRank - aRank;
+  });
+
   // 8. 组装最终结果（从 MySQL 取完整内容）
   const db = getDb();
   const allResults: RetrievedMemory[] = [];
 
-  for (const cand of uniqueCandidates) {
+  for (const cand of rankedCandidates) {
     const mysqlId = cand.payload?.memory_mysql_id as number;
     const rows = await db
       .select()

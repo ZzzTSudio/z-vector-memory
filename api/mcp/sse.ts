@@ -8,7 +8,7 @@
  *
  * 启动方式：
  *   npx tsx api/mcp/sse.ts
- *   或构建后: node dist/mcp-sse.js
+ *   或构建后: node dist/sse.js
  *
  * 端点：
  *   GET  /mcp/sse     — SSE 事件流（客户端连接）

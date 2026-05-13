@@ -4,15 +4,25 @@
  */
 import OpenAI from "openai";
 import { env } from "./env";
+import { fetchJsonWithRetry } from "./http";
 import {
   getMemoryConfig,
   type EmbeddingConfig,
 } from "../config/memory";
 
-const openai = new OpenAI({
-  apiKey: env.openaiApiKey,
-  baseURL: env.openaiBaseUrl,
-});
+let _openaiClient: OpenAI | null = null;
+function getOpenAIClient() {
+  if (!env.embeddingApiKey) {
+    throw new Error("Embedding API key not configured.");
+  }
+  if (!_openaiClient) {
+    _openaiClient = new OpenAI({
+      apiKey: env.embeddingApiKey,
+      baseURL: env.embeddingBaseUrl,
+    });
+  }
+  return _openaiClient;
+}
 
 /**
  * 根据当前配置生成文本的 embedding 向量
@@ -40,13 +50,13 @@ async function getOpenAIEmbedding(
   text: string,
   cfg: EmbeddingConfig
 ): Promise<number[]> {
-  if (!env.openaiApiKey) {
+  if (!env.embeddingApiKey) {
     throw new Error(
-      "OPENAI_API_KEY not configured. Set it in .env for embedding."
+      "Embedding API key not configured. Set EMBEDDING_API_KEY or OPENAI_API_KEY in .env."
     );
   }
 
-  const response = await openai.embeddings.create({
+  const response = await getOpenAIClient().embeddings.create({
     model: cfg.model,           // 从配置读取，如 "text-embedding-3-small"
     input: text,
     encoding_format: "float",
@@ -67,23 +77,19 @@ async function getLocalEmbedding(
   text: string,
   cfg: EmbeddingConfig
 ): Promise<number[]> {
-  const baseUrl = env.openaiBaseUrl || "http://localhost:11434";
-  const response = await fetch(`${baseUrl}/api/embeddings`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: cfg.model,         // 如 "nomic-embed-text", "bge-m3"
-      prompt: text,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `Local embedding failed: ${response.status} ${response.statusText}`
-    );
-  }
-
-  const data = (await response.json()) as { embedding: number[] };
+  const baseUrl = env.embeddingBaseUrl || "http://localhost:11434";
+  const data = await fetchJsonWithRetry<{ embedding: number[] }>(
+    `${baseUrl}/api/embeddings`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: cfg.model,         // 如 "nomic-embed-text", "bge-m3"
+        prompt: text,
+      }),
+    },
+    { timeoutMs: 15000, retries: 2 }
+  );
   const vector = data.embedding;
 
   if (cfg.normalize) {
@@ -97,31 +103,33 @@ async function getSiliconFlowEmbedding(
   text: string,
   cfg: EmbeddingConfig
 ): Promise<number[]> {
-  const apiKey = env.openaiApiKey; // 复用或单独配置
-  const baseUrl = env.openaiBaseUrl || "https://api.siliconflow.cn/v1";
+  const apiKey = env.embeddingApiKey; // 复用或单独配置
+  const baseUrl = env.embeddingBaseUrl || "https://api.siliconflow.cn/v1";
 
-  const response = await fetch(`${baseUrl}/embeddings`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: cfg.model,         // 如 "BAAI/bge-m3", "netease-youdao/bce-embedding-base_v1"
-      input: text,
-      encoding_format: "float",
-    }),
-  });
-
-  if (!response.ok) {
+  if (!apiKey) {
     throw new Error(
-      `SiliconFlow embedding failed: ${response.status} ${response.statusText}`
+      "Embedding API key not configured. Set EMBEDDING_API_KEY or OPENAI_API_KEY."
     );
   }
 
-  const data = (await response.json()) as {
+  const data = await fetchJsonWithRetry<{
     data: Array<{ embedding: number[] }>;
-  };
+  }>(
+    `${baseUrl}/embeddings`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: cfg.model,         // 如 "BAAI/bge-m3", "netease-youdao/bce-embedding-base_v1"
+        input: text,
+        encoding_format: "float",
+      }),
+    },
+    { timeoutMs: 15000, retries: 2 }
+  );
   const vector = data.data[0].embedding;
 
   if (cfg.normalize) {
@@ -135,28 +143,29 @@ async function getJinaEmbedding(
   text: string,
   cfg: EmbeddingConfig
 ): Promise<number[]> {
-  const apiKey = env.openaiApiKey;
-  const response = await fetch("https://api.jina.ai/v1/embeddings", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: cfg.model,         // 如 "jina-embeddings-v3"
-      input: [text],
-    }),
-  });
-
-  if (!response.ok) {
+  const apiKey = env.embeddingApiKey;
+  if (!apiKey) {
     throw new Error(
-      `Jina embedding failed: ${response.status} ${response.statusText}`
+      "Embedding API key not configured. Set EMBEDDING_API_KEY or OPENAI_API_KEY."
     );
   }
-
-  const data = (await response.json()) as {
+  const data = await fetchJsonWithRetry<{
     data: Array<{ embedding: number[] }>;
-  };
+  }>(
+    "https://api.jina.ai/v1/embeddings",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: cfg.model,         // 如 "jina-embeddings-v3"
+        input: [text],
+      }),
+    },
+    { timeoutMs: 15000, retries: 2 }
+  );
   const vector = data.data[0].embedding;
 
   if (cfg.normalize) {

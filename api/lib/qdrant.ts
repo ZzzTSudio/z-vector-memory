@@ -48,7 +48,21 @@ export async function initQdrantCollection() {
 
       console.log("[Qdrant] Collection 'agent_memories' created successfully");
     } else {
-      console.log("[Qdrant] Collection 'agent_memories' already exists");
+      const info = await qdrantClient.getCollection(COLLECTION_NAME);
+      const actualSize = typeof info.config?.params?.vectors === "object"
+        && "size" in info.config.params.vectors
+        ? info.config.params.vectors.size
+        : undefined;
+      const expectedSize = getVectorDimensions();
+      if (actualSize !== undefined && actualSize !== expectedSize) {
+        throw new Error(
+          `Qdrant collection vector size mismatch: expected=${expectedSize}, actual=${actualSize}. ` +
+            "Please recreate collection 'agent_memories' or align embedding dimensions."
+        );
+      }
+      console.log(
+        `[Qdrant] Collection '${COLLECTION_NAME}' already exists (vector size: ${actualSize ?? "unknown"})`
+      );
     }
   } catch (error) {
     console.error("[Qdrant] Failed to initialize collection:", error);

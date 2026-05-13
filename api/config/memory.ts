@@ -91,18 +91,18 @@ export interface MemoryConfig {
 export const defaultMemoryConfig: MemoryConfig = {
   // ─── Embedding 模型 ────────────────────────────────────────────────
   embedding: {
-    provider: "openai",
-    model: "text-embedding-3-small",
-    dimensions: 1536,
+    provider: "siliconflow",
+    model: "BAAI/bge-m3",
+    dimensions: 1024,
     maxInputTokens: 8192,
     normalize: true,
   },
 
   // ─── Rerank 模型 ───────────────────────────────────────────────────
   rerank: {
-    enabled: false,           // 默认关闭，启用后会对检索结果做二次排序
-    provider: "cohere",
-    model: "rerank-multilingual-v3.0",
+    enabled: true,            // 默认开启，检索结果做二次排序
+    provider: "siliconflow",
+    model: "BAAI/bge-reranker-v2-m3",
     topK: 20,                 // 重排序候选池大小
   },
 

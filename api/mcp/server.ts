@@ -29,6 +29,7 @@ import {
 } from "../lib/memory";
 import { initQdrantCollection } from "../lib/qdrant";
 import { getMemoryConfig, patchMemoryConfig } from "../config/memory";
+import { logRuntimeConfig } from "../lib/runtime-config";
 
 /**
  * 创建并配置 MCP Server 实例
@@ -497,5 +498,6 @@ export function createMemoryMcpServer(): McpServer {
  * 初始化 MCP 服务所需的资源
  */
 export async function initMcpServer(): Promise<void> {
+  logRuntimeConfig("NexusMemory MCP");
   await initQdrantCollection();
 }

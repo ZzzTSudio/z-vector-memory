@@ -5,6 +5,7 @@
  */
 import { env } from "./env";
 import { getMemoryConfig } from "../config/memory";
+import { fetchJsonWithRetry } from "./http";
 
 export interface RerankCandidate {
   id: number;
@@ -61,29 +62,30 @@ async function cohereRerank(
   candidates: RerankCandidate[],
   model: string
 ): Promise<RerankResult[]> {
-  const apiKey = env.openaiApiKey; // 或单独配置 RERANK_API_KEY
-
-  const response = await fetch("https://api.cohere.com/v2/rerank", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      query,
-      documents: candidates.map((c) => c.text),
-      top_n: candidates.length,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Cohere rerank failed: ${response.status}`);
+  const apiKey = env.rerankApiKey;
+  if (!apiKey) {
+    throw new Error("Rerank API key not configured");
   }
 
-  const data = (await response.json()) as {
+  const data = await fetchJsonWithRetry<{
     results: Array<{ index: number; relevance_score: number }>;
-  };
+  }>(
+    "https://api.cohere.com/v2/rerank",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        query,
+        documents: candidates.map((c) => c.text),
+        top_n: candidates.length,
+      }),
+    },
+    { timeoutMs: 15000, retries: 2 }
+  );
 
   return data.results.map((r) => ({
     id: candidates[r.index].id,
@@ -98,10 +100,13 @@ async function openaiRerank(
   model: string
 ): Promise<RerankResult[]> {
   // 使用 LLM 为每个候选打分
+  if (!env.rerankApiKey) {
+    throw new Error("Rerank API key not configured");
+  }
   const { default: OpenAI } = await import("openai");
   const client = new OpenAI({
-    apiKey: env.openaiApiKey,
-    baseURL: env.openaiBaseUrl,
+    apiKey: env.rerankApiKey,
+    baseURL: env.rerankBaseUrl,
   });
 
   const scores = await Promise.all(
@@ -142,35 +147,38 @@ async function siliconFlowRerank(
   candidates: RerankCandidate[],
   model: string
 ): Promise<RerankResult[]> {
-  const apiKey = env.openaiApiKey;
-  const baseUrl = env.openaiBaseUrl || "https://api.siliconflow.cn/v1";
-
-  const response = await fetch(`${baseUrl}/rerank`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      query,
-      documents: candidates.map((c) => ({ text: c.text })),
-      top_n: candidates.length,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`SiliconFlow rerank failed: ${response.status}`);
+  const apiKey = env.rerankApiKey;
+  const baseUrl = env.rerankBaseUrl || "https://api.siliconflow.cn/v1";
+  if (!apiKey) {
+    throw new Error("Rerank API key not configured");
   }
 
-  const data = (await response.json()) as {
+  const data = await fetchJsonWithRetry<{
     results: Array<{ index: number; relevance_score: number }>;
-  };
+  }>(
+    `${baseUrl}/rerank`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        query,
+        documents: candidates.map((c) => ({ text: c.text })),
+        top_n: candidates.length,
+      }),
+    },
+    { timeoutMs: 15000, retries: 2 }
+  );
 
-  return data.results.map((r) => ({
-    id: candidates[r.index].id,
-    relevanceScore: r.relevance_score,
-  }));
+  return data.results
+    .map((r) => ({
+      id: candidates[r.index].id,
+      relevanceScore: r.relevance_score,
+    }))
+    .sort((a, b) => b.relevanceScore - a.relevanceScore);
 }
 
 // ─── Jina Rerank ─────────────────────────────────────────────────────
@@ -179,32 +187,35 @@ async function jinaRerank(
   candidates: RerankCandidate[],
   model: string
 ): Promise<RerankResult[]> {
-  const apiKey = env.openaiApiKey;
-
-  const response = await fetch("https://api.jina.ai/v1/rerank", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      query,
-      documents: candidates.map((c) => c.text),
-      top_n: candidates.length,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Jina rerank failed: ${response.status}`);
+  const apiKey = env.rerankApiKey;
+  if (!apiKey) {
+    throw new Error("Rerank API key not configured");
   }
 
-  const data = (await response.json()) as {
+  const data = await fetchJsonWithRetry<{
     results: Array<{ index: number; relevance_score: number }>;
-  };
+  }>(
+    "https://api.jina.ai/v1/rerank",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        query,
+        documents: candidates.map((c) => c.text),
+        top_n: candidates.length,
+      }),
+    },
+    { timeoutMs: 15000, retries: 2 }
+  );
 
-  return data.results.map((r) => ({
-    id: candidates[r.index].id,
-    relevanceScore: r.relevance_score,
-  }));
+  return data.results
+    .map((r) => ({
+      id: candidates[r.index].id,
+      relevanceScore: r.relevance_score,
+    }))
+    .sort((a, b) => b.relevanceScore - a.relevanceScore);
 }
